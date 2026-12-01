@@ -51,6 +51,8 @@ const defaultTsConfig = {
     alwaysStrict: true,
     noImplicitReturns: true,
     typeRoots: [path.join(workingDirectory, "node_modules", "@types")],
+    // TypeScript 6 and later no longer include every package in typeRoots
+    types: ["node"],
   },
   exclude: ["node_modules", "example"],
 };
@@ -1285,6 +1287,7 @@ console.log('This line is also OK');
         "compilerOptions": {
           "target": "es2019", // comments are permitted!
           "module": "esnext",
+          "strict": false,
         },
       }`;
 
@@ -1381,6 +1384,7 @@ console.log('This line is also OK');
           compilerOptions: {
             target: "es2019",
             module: "esnext",
+            strict: false,
           },
         };
 
@@ -1434,6 +1438,7 @@ console.log('This line is also OK');
           compilerOptions: {
             target: "es2019",
             module: "esnext",
+            strict: false,
           },
         };
 

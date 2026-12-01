@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Support for TypeScript 7.1 and later, which replaced the compiler API. Snippets are compiled through the new `typescript/sync` API when the installed version provides it. TypeScript 4.7 to 6 keep using the language service.
+- A clear error message for TypeScript 7.0, which ships without a stable compiler API.
+
+### Changed
+
+- `CompilationError.diagnostics` is now typed as `SnippetDiagnostic[]` (`code` and `category`) instead of `ts.Diagnostic[]`, because the diagnostics of TypeScript 7 have a different shape. The objects themselves are unchanged for TypeScript 6 and earlier.
+
 ## [3.0.2]
 
 ### Changed

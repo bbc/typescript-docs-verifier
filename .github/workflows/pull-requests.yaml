@@ -27,3 +27,8 @@ jobs:
     - run: npm test
       env:
         NODE_OPTIONS: "--max_old_space_size=4096"
+    - name: Test against the TypeScript 7 API
+      run: |
+        npm install --no-save typescript@beta
+        npm run test:unit
+        npm run compile-docs
