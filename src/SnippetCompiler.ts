@@ -1,9 +1,9 @@
-import fs from "fs";
-import ts from "typescript";
 import { PackageDefinition } from "./PackageInfo";
 import { CodeBlockExtractor } from "./CodeBlockExtractor";
 import { LocalImportSubstituter } from "./LocalImportSubstituter";
-import { compile } from "./CodeCompiler";
+import { Compiler, createCompiler, SnippetDiagnostic } from "./Compiler";
+
+export type { SnippetDiagnostic } from "./Compiler";
 
 type CodeBlock = {
   readonly file: string;
@@ -25,9 +25,9 @@ export class CompilationError extends Error {
   diagnosticCodes: number[];
   name: string;
   diagnosticText: string;
-  diagnostics: ts.Diagnostic[];
+  diagnostics: SnippetDiagnostic[];
 
-  constructor(diagnosticText: string, diagnostics?: ts.Diagnostic[]) {
+  constructor(diagnosticText: string, diagnostics?: SnippetDiagnostic[]) {
     super(diagnosticText);
     this.name = this.constructor.name;
     this.diagnosticText = diagnosticText;
@@ -37,70 +37,34 @@ export class CompilationError extends Error {
 }
 
 export class SnippetCompiler {
-  private readonly compilerOptions: ts.CompilerOptions;
-
   constructor(
     private readonly workingDirectory: string,
     private readonly packageDefinition: PackageDefinition,
-    project?: string
-  ) {
-    const configOptions = SnippetCompiler.loadTypeScriptConfig(
-      packageDefinition.packageRoot,
-      project
-    );
-    this.compilerOptions = configOptions.options;
-  }
+    private readonly project?: string
+  ) {}
 
-  private static loadTypeScriptConfig(
-    packageRoot: string,
-    project?: string
-  ): ts.ParsedCommandLine {
-    const configFile = ts.findConfigFile(
-      packageRoot,
-      (...args) => ts.sys.fileExists(...args),
-      project
-    );
-
-    if (!configFile) {
-      throw new Error(
-        `Unable to find TypeScript configuration file in ${packageRoot}`
-      );
-    }
-
-    const fileContents = fs.readFileSync(configFile, "utf-8");
-    const result = ts.parseConfigFileTextToJson(configFile, fileContents);
-
-    if (result.error) {
-      throw new Error(
-        `Error reading tsconfig from ${configFile}: ${ts.flattenDiagnosticMessageText(result.error.messageText, ts.sys.newLine)}`
-      );
-    }
-
-    const parsedConfig = ts.parseJsonConfigFileContent(
-      result.config,
-      {
-        fileExists: (...args) => ts.sys.fileExists(...args),
-        readDirectory: (...args) => ts.sys.readDirectory(...args),
-        readFile: (...args) => ts.sys.readFile(...args),
-        useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
-      },
-      packageRoot
-    );
-
-    return parsedConfig;
-  }
   async compileSnippets(
     documentationFiles: string[]
   ): Promise<SnippetCompilationResult[]> {
     const results: SnippetCompilationResult[] = [];
-    const examples = await this.extractAllCodeBlocks(documentationFiles);
+    const compiler = await createCompiler({
+      workingDirectory: this.workingDirectory,
+      packageRoot: this.packageDefinition.packageRoot,
+      project: this.project,
+    });
 
-    for (const example of examples) {
-      const result = this.testCodeCompilation(example);
-      results.push(result);
+    try {
+      const examples = await this.extractAllCodeBlocks(documentationFiles);
 
-      // Yield to event loop
-      await new Promise((resolve) => setImmediate(resolve));
+      for (const example of examples) {
+        const result = this.testCodeCompilation(compiler, example);
+        results.push(result);
+
+        // Yield to event loop
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      compiler.dispose();
     }
     return results;
   }
@@ -144,14 +108,17 @@ export class SnippetCompiler {
     return localisedBlock;
   }
 
-  private testCodeCompilation(example: CodeBlock): SnippetCompilationResult {
+  private testCodeCompilation(
+    compiler: Compiler,
+    example: CodeBlock
+  ): SnippetCompilationResult {
     try {
-      const { hasError, diagnostics } = compile({
-        compilerOptions: this.compilerOptions,
-        workingDirectory: this.workingDirectory,
-        code: example.sanitisedCode,
-        type: example.type,
-      });
+      const { hasError, diagnostics, diagnosticText, linesWithErrors } =
+        compiler.compile({
+          code: example.sanitisedCode,
+          type: example.type,
+          displayName: `${example.file} → Code Block ${example.index}`,
+        });
 
       if (!hasError) {
         return {
@@ -162,41 +129,9 @@ export class SnippetCompiler {
         };
       }
 
-      const linesWithErrors = new Set<number>();
-
-      const enrichedDiagnostics = diagnostics.map((diagnostic) => {
-        if (typeof diagnostic.start !== "undefined") {
-          const startLine =
-            [...example.sanitisedCode.substring(0, diagnostic.start)].filter(
-              (char) => char === ts.sys.newLine
-            ).length + 1;
-          linesWithErrors.add(startLine);
-        }
-
-        return {
-          ...diagnostic,
-          file: diagnostic.file
-            ? {
-                ...diagnostic.file,
-                fileName: `${example.file} → Code Block ${example.index}`,
-              }
-            : undefined,
-        };
-      });
-
-      const formatter = process.stdout.isTTY
-        ? ts.formatDiagnosticsWithColorAndContext
-        : ts.formatDiagnostics;
-
-      const diagnosticText = formatter(enrichedDiagnostics, {
-        getCanonicalFileName: (fileName) => fileName,
-        getCurrentDirectory: () => this.workingDirectory,
-        getNewLine: () => ts.sys.newLine,
-      });
-
       const error = new CompilationError(
         `⨯ Unable to compile TypeScript:\n${diagnosticText}`,
-        enrichedDiagnostics
+        diagnostics
       );
 
       return {
@@ -204,7 +139,7 @@ export class SnippetCompiler {
         file: example.file,
         error: error,
         index: example.index,
-        linesWithErrors: [...linesWithErrors],
+        linesWithErrors,
       };
     } catch (rawError) {
       const error =
