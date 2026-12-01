@@ -2,8 +2,10 @@ import fs from "fs";
 import path from "path";
 import type { Compiler, CompilerSettings } from "./Compiler";
 
-// The API of TypeScript 7.1 and later. Only the parts that are used here are
-// described, so that this package still builds with older compilers.
+/**
+ * The API of TypeScript 7.1 and later. Only the parts that are used here are
+ * described, so that this package still builds with older compilers.
+ */
 type NativeDiagnostic = {
   readonly fileName?: string;
   readonly code: number;
@@ -69,8 +71,10 @@ type FileSystemModule = {
 
 const ERROR_CATEGORY = 1;
 
-// A plain string literal would be resolved against the types of the compiler
-// that builds this package, which may predate these entry points.
+/**
+ * A plain string literal would be resolved against the types of the compiler
+ * that builds this package, which may predate these entry points.
+ */
 const importModule = async <T>(specifier: string): Promise<T> =>
   (await import(specifier)) as T;
 
@@ -185,8 +189,10 @@ export const createNativeCompiler = async ({
 
       try {
         const program = snapshot.operation.createdPrograms[0];
-        // Like the language service of older versions, only report on the
-        // snippet itself and not on the files that it imports.
+        /**
+         * Like the language service of older versions, only report on the
+         * snippet itself and not on the files that it imports.
+         */
         const diagnostics = [
           ...program.getGlobalDiagnostics(),
           ...program.getProgramDiagnostics(),
