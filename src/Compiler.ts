@@ -36,8 +36,10 @@ export type CompilerSettings = {
   readonly project?: string;
 };
 
-// TypeScript 7 replaced the compiler API. Its main entry point only exports
-// the version, and the new API lives in separate entry points.
+/*
+ * TypeScript 7 replaced the compiler API. Its main entry point only exports
+ * the version, and the new API lives in separate entry points.
+ */
 const hasLegacyApi = () =>
   typeof (ts as Partial<typeof ts>).createLanguageService === "function";
 
